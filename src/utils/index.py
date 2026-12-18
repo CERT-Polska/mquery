@@ -4,7 +4,7 @@ import argparse
 import json
 from typing import Set, Iterator, Tuple, List, Optional
 from pathlib import Path
-from lib.ursadb import UrsaDb
+from lib.ursadb import UrsaDb, escape
 from multiprocessing import Pool
 
 
@@ -74,15 +74,14 @@ def index_files(
     mounted_names = []
     wipbatch = batch.with_suffix(".wip")
     batch.rename(wipbatch)
-    with wipbatch.open() as batchfile:
+    with wipbatch.open(errors="surrogateescape") as batchfile:
         for fname in batchfile:
             fname = fname[:-1]  # remove the trailing newline
-            fname = fname.replace('"', '\\"')
             mounted_names.append(fname)
-    mounted_list = " ".join(f'"{fpath}"' for fpath in mounted_names)
+    mounted_list = " ".join(escape(fpath) for fpath in mounted_names)
     tag_mod = ""
     if tags:
-        tag_list = ",".join(f'"{tag}"' for tag in tags)
+        tag_list = ",".join(escape(tag) for tag in tags)
         tag_mod = f" with taints [{tag_list}]"
     result = ursa.execute_command(
         f"index {mounted_list} with [{type_list}]{tag_mod} nocheck;"
@@ -130,7 +129,7 @@ def prepare(
                 tmpfile.close()
             current_batch = 0
             tmppath = workdir / f"batch_{batch_id:010}.txt"
-            tmpfile = tmppath.open(mode="w")
+            tmpfile = tmppath.open(mode="w", errors="surrogateescape")
             batch_id += 1
 
         assert tmpfile is not None  # Let mypy know the obvious.
