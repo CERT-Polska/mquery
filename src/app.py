@@ -628,7 +628,11 @@ def delete_queued_by_id(ursadb_id: str) -> StatusSchema:
 def server() -> ServerSchema:
     return ServerSchema(
         version=mquery_version(),
-        auth_enabled=db.config.auth_enabled,
+        # Must stay the lowercase string "true"/"false": the frontend
+        # (isAuthEnabled in mqueryfront/src/utils.js) treats every other
+        # non-empty value as enabled, and pydantic 1.x would turn a bool
+        # into "False"/"True" here.
+        auth_enabled=str(db.config.auth_enabled).lower(),
         openid_url=db.config.openid_url,
         openid_client_id=db.config.openid_client_id,
         about=app_config.mquery.about,
