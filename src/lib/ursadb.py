@@ -11,12 +11,7 @@ Json = Dict[str, Any]
 def escape(string: str) -> str:
     """Quote and escape a string for use as an ursadb string literal.
 
-    Ursadb only accepts printable ASCII (0x20-0x7e) inside a string literal,
-    everything else must be escaped. Backslashes start an escape sequence, so
-    they must be escaped too, otherwise a path like "a\\x2db" is silently read
-    as "a-b". Non-ASCII bytes (for example UTF-8 file names) are written as
-    \\xNN, so ursadb gets the original bytes back. Strings that came from the
-    filesystem with undecodable bytes (surrogateescape) are handled as well.
+    Escapes backslash as `\\`, quote as `\"`, and non-ascii as `'\xFF`.
     """
     out = []
     for byte in string.encode("utf-8", errors="surrogateescape"):
