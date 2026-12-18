@@ -8,7 +8,7 @@ import threading
 from typing import Dict, Any
 
 sys.path = [".."] + sys.path
-from lib.ursadb import UrsaDb  # noqa
+from lib.ursadb import UrsaDb, escape  # noqa
 
 
 class UrsadbTestContext:
@@ -91,3 +91,40 @@ def test_locked_iterator(db_context: UrsadbTestContext):
     assert not result.iterator_empty
     assert result.files == []
     assert result.was_locked
+
+
+@pytest.mark.parametrize(
+    "raw,escaped",
+    [
+        ("/samples/plain.exe", '"/samples/plain.exe"'),
+        ('/samples/a"b', '"/samples/a\\"b"'),
+        # A literal backslash must not start an escape sequence in ursadb.
+        (
+            "/lib/systemd/system-systemd\\x2dcryptsetup.slice",
+            '"/lib/systemd/system-systemd\\\\x2dcryptsetup.slice"',
+        ),
+        # Ursadb only accepts printable ASCII, the rest is hex-escaped.
+        ("/samples/Müller.dll", '"/samples/M\\xc3\\xbcller.dll"'),
+        ("/samples/日本.txt", '"/samples/\\xe6\\x97\\xa5\\xe6\\x9c\\xac.txt"'),
+        ("/samples/tab\there", '"/samples/tab\\x09here"'),
+        # Undecodable bytes from the filesystem (surrogateescape).
+        ("/samples/bad\udcff.bin", '"/samples/bad\\xff.bin"'),
+    ],
+)
+def test_escape(raw: str, escaped: str):
+    assert escape(raw) == escaped
+
+
+def test_index_escapes_paths(db_context: UrsadbTestContext):
+    db_context.expect(
+        'index "/samples/M\\xc3\\xbcller.dll" "/samples/a\\\\b" '
+        'with [gram3] with taints ["t\\"ag"]  nocheck;',
+        {"result": {"status": "ok"}},
+    )
+
+    db_context.ursadb.index(
+        ["/samples/Müller.dll", "/samples/a\\b"],
+        index_types=["gram3"],
+        tags=['t"ag'],
+        verify_duplicates=False,
+    )

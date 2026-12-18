@@ -9,8 +9,21 @@ Json = Dict[str, Any]
 
 
 def escape(string: str) -> str:
-    """Escape the string in a naive, minimal way (doesn't support everything yet)."""
-    return '"' + string.replace('"', '\\"') + '"'
+    """Quote and escape a string for use as an ursadb string literal.
+
+    Escapes backslash as `\\`, quote as `\"`, and non-ascii as `'\xFF`.
+    """
+    out = []
+    for byte in string.encode("utf-8", errors="surrogateescape"):
+        if byte == ord("\\"):
+            out.append("\\\\")
+        elif byte == ord('"'):
+            out.append('\\"')
+        elif 0x20 <= byte <= 0x7E:
+            out.append(chr(byte))
+        else:
+            out.append("\\x" + format(byte, "02x"))
+    return '"' + "".join(out) + '"'
 
 
 class PopResult:
