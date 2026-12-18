@@ -185,6 +185,9 @@ def test_api_server_runs():
     log.info("API response: %s", res.json())
     res.raise_for_status()
     assert "version" in res.json()
+    # Auth is not configured in the test setup. Must be exactly "false",
+    # otherwise the frontend shows a (non-working) login button.
+    assert res.json()["auth_enabled"] == "false"
 
 
 @pytest.fixture(scope="session", autouse=True)

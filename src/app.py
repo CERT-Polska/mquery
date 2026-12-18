@@ -628,7 +628,8 @@ def delete_queued_by_id(ursadb_id: str) -> StatusSchema:
 def server() -> ServerSchema:
     return ServerSchema(
         version=mquery_version(),
-        auth_enabled=db.config.auth_enabled,
+        # Frontend expects lowercase "true" or "false".
+        auth_enabled=str(db.config.auth_enabled).lower(),
         openid_url=db.config.openid_url,
         openid_client_id=db.config.openid_client_id,
         about=app_config.mquery.about,
