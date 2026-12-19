@@ -9,8 +9,21 @@ Json = Dict[str, Any]
 
 
 def escape(string: str) -> str:
-    """Escape the string in a naive, minimal way (doesn't support everything yet)."""
-    return '"' + string.replace('"', '\\"') + '"'
+    """Quote and escape a string for use as an ursadb string literal.
+
+    Escapes backslash as `\\`, quote as `\"`, and non-ascii as `'\xff`.
+    """
+    out = []
+    for byte in string.encode("utf-8", errors="surrogateescape"):
+        if byte == ord("\\"):
+            out.append("\\\\")
+        elif byte == ord('"'):
+            out.append('\\"')
+        elif 0x20 <= byte <= 0x7E:
+            out.append(chr(byte))
+        else:
+            out.append("\\x" + format(byte, "02x"))
+    return '"' + "".join(out) + '"'
 
 
 class PopResult:
@@ -47,8 +60,8 @@ class UrsaDb:
     def __execute(self, command: str, recv_timeout: int = 2000) -> Json:
         logging.debug("Ursadb command: %s", command)
         context = zmq.Context()
+        socket = context.socket(zmq.REQ)
         try:
-            socket = context.socket(zmq.REQ)
             socket.setsockopt(zmq.LINGER, 0)
             socket.setsockopt(zmq.RCVTIMEO, recv_timeout)
             socket.connect(self.backend)
@@ -119,7 +132,12 @@ class UrsaDb:
         return self.__execute(command, -1)
 
     def index(
-        self, paths: list[str], index_types: list[str], tags: list[str] = []
+        self,
+        paths: list[str],
+        *,
+        index_types: list[str],
+        tags: list[str] = [],
+        verify_duplicates=True,
     ):
         quoted_paths = [escape(path) for path in paths]
 
@@ -128,6 +146,7 @@ class UrsaDb:
         tags_specifier = (
             "with taints [" + ", ".join(escape(t) for t in tags) + "]"
         )
+        nocheck = "" if verify_duplicates else " nocheck"
 
         command = " ".join(
             [
@@ -135,6 +154,7 @@ class UrsaDb:
                 file_list,
                 with_specifier,
                 tags_specifier,
+                nocheck,
             ]
         )
         self.execute_command(command + ";")

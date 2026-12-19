@@ -1,5 +1,5 @@
 import base64
-from typing import List, Optional, cast, Dict
+from typing import BinaryIO, List, Optional, cast, Dict
 import logging
 from rq import get_current_job, Queue  # type: ignore
 from redis import Redis
@@ -7,7 +7,7 @@ from contextlib import contextmanager
 import yara  # type: ignore
 
 from .db import Database, JobId
-from .util import make_sha256_tag
+from .util import make_sha256_tag, read_bytes_with_context
 from .config import app_config
 from .plugins import PluginManager
 from .models.job import Job, JobStatus
@@ -115,14 +115,14 @@ class Agent:
                 matches = rule.match(path)
                 if matches:
                     with open(path, "rb") as file:
-                        data = file.read()
+                        context = get_match_contexts(file, matches)
 
                     self.update_metadata(
                         job.id,
                         orig_name,
                         path,
                         [r.rule for r in matches],
-                        get_match_contexts(data, matches),
+                        context,
                     )
                     num_matches += 1
             except yara.Error:
@@ -304,7 +304,7 @@ def run_yara_batch(job_id: JobId, iterator: str, batch_size: int) -> None:
 
 
 def get_match_contexts(
-    data: bytes, matches: List[yara.Match]
+    file: BinaryIO, matches: List[yara.Match]
 ) -> Dict[str, Dict[str, Dict[str, str]]]:
     context = {}
     for yara_match in matches:
@@ -313,7 +313,7 @@ def get_match_contexts(
             first = string_match.instances[0]
 
             (before, matching, after) = read_bytes_with_context(
-                data, first.offset, first.matched_length
+                file, first.offset, first.matched_length
             )
             match_context[string_match.identifier] = {
                 "before": base64.b64encode(before).decode("utf-8"),
@@ -323,13 +323,3 @@ def get_match_contexts(
 
             context[yara_match.rule] = match_context
     return context
-
-
-def read_bytes_with_context(
-    data: bytes, offset: int, length: int, context: int = 32
-) -> tuple[bytes, bytes, bytes]:
-    """Return `matched_length` bytes from `offset`, along with `byte_range` bytes before and after the match."""
-    before = data[max(0, offset - context) : offset]
-    matching = data[offset : offset + length]
-    after = data[offset + length : offset + length + context]
-    return before, matching, after

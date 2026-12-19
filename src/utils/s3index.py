@@ -4,7 +4,7 @@ import argparse
 import shutil
 from typing import Set, List
 from pathlib import Path
-from lib.ursadb import UrsaDb
+from lib.ursadb import UrsaDb, escape
 from minio import Minio  # type: ignore
 
 
@@ -37,10 +37,10 @@ def process_and_delete_batch(
         ursa.execute_command("compact smart;")
 
     type_list = ", ".join(types)
-    batch_list = " ".join(f'"{bfile}"' for bfile in batch)
+    batch_list = " ".join(escape(bfile) for bfile in batch)
     tag_mod = ""
     if tags:
-        tag_list = ",".join(f'"{tag}"' for tag in tags)
+        tag_list = ",".join(escape(tag) for tag in tags)
         tag_mod = f" with taints [{tag_list}]"
     result = ursa.execute_command(
         f"index {batch_list} with [{type_list}]{tag_mod} nocheck;"
